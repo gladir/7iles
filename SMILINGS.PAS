@@ -21,7 +21,9 @@ Const
  MapH = 192;
  MapBytes = 7680;
  MaxSmilings = 60;
- LevelCount = 5;
+ LevelCount = 10;
+ MaxLadders = 4;
+ MaxLava = 4;
  Walk = 0;
  Fall = 1;
  Climb = 2;
@@ -32,6 +34,7 @@ Const
  Mine = 7;
  Dig = 8;
  Explode = 9;
+ OnLadder = 10;
  SkillNames: Array[0..7] Of String[14] = (
   'Grimpeur','Parachutiste','Bombe','Bloqueur',
   'Constructeur','Tunnelier','Mineur','Creuseur');
@@ -43,6 +46,12 @@ Type
   X,Y,Dir,State,Age,Drop,Work,Steps,Bomb: Integer;
   Active,CanClimb,CanFloat: Boolean;
  End;
+ TLadder = Record
+  X,TopY,BottomY,OutDir: Integer;
+ End;
+ TLava = Record
+  X1,Y1,X2,Y2: Integer;
+ End;
 
 Var
  Ground,Steel: TMap;
@@ -50,6 +59,9 @@ Var
  OldX,OldY: Array[1..MaxSmilings] Of Integer;
  OldVisible: Array[1..MaxSmilings] Of Boolean;
  Stock: Array[0..7] Of Integer;
+ Ladders: Array[1..MaxLadders] Of TLadder;
+ Lava: Array[1..MaxLava] Of TLava;
+ LadderCount,LavaCount: Integer;
  Level,Total,Need,Released,Saved,Lost,Selected: Integer;
  SpawnX,SpawnY,ExitX,ExitY,Rate,ReleaseTick: Integer;
  TimeLeft,ClockTick,Anim,HoverPerson,LastButtons: Integer;
@@ -194,6 +206,34 @@ End;
 Procedure MessageText(S: String);
 Begin Notice:=S; NoticeTicks:=70; End;
 
+Procedure AddLadder(X,TopY,BottomY,OutDir: Integer);
+Begin
+ If LadderCount>=MaxLadders Then Exit;
+ Inc(LadderCount);
+ Ladders[LadderCount].X:=X;
+ Ladders[LadderCount].TopY:=TopY;
+ Ladders[LadderCount].BottomY:=BottomY;
+ Ladders[LadderCount].OutDir:=OutDir;
+End;
+
+Procedure AddLava(X1,Y1,X2,Y2: Integer);
+Begin
+ If LavaCount>=MaxLava Then Exit;
+ Inc(LavaCount);
+ Lava[LavaCount].X1:=X1; Lava[LavaCount].Y1:=Y1;
+ Lava[LavaCount].X2:=X2; Lava[LavaCount].Y2:=Y2;
+End;
+
+Function InLava(X,Y: Integer): Boolean;
+Var J: Integer;
+Begin
+ InLava:=False;
+ For J:=1 To LavaCount Do With Lava[J] Do
+  If (X>=X1) And (X<=X2) And (Y>=Y1) And (Y<=Y2) Then Begin
+   InLava:=True; Exit;
+  End;
+End;
+
 Procedure SetupLevel(N: Integer);
 Var J: Integer;
 Begin
@@ -204,6 +244,7 @@ Begin
  Total:=16; Need:=12; TimeLeft:=180; Rate:=36;
  SpawnX:=46; SpawnY:=106; ExitX:=582; ExitY:=140;
  WaterX1:=0; WaterX2:=-1; WaterY:=370;
+ LadderCount:=0; LavaCount:=0;
  Case Level Of
   1:Begin
    LevelName:='01 - Le premier mur';
@@ -253,6 +294,72 @@ Begin
    TerrainRect(0,364,639,375,True,True);
    Stock[1]:=24; Stock[0]:=24;
   End;
+  6:Begin
+   LevelName:='06 - L''echelle de la mine';
+   Hint:='Echelle automatique. Un tunnelier ouvrira le passage en haut.';
+   Total:=20; Need:=16; TimeLeft:=210;
+   SpawnY:=264; ExitY:=140;
+   TerrainRect(0,300,278,338,True,False);
+   TerrainRect(250,140,639,173,True,False);
+   TerrainRect(430,104,454,139,True,False);
+   AddLadder(260,140,300,1);
+   Stock[0]:=0; Stock[1]:=8; Stock[5]:=3;
+  End;
+  7:Begin
+   LevelName:='07 - Les deux rivieres de lave';
+   Hint:='Deux ponts a construire. La lave est mortelle, meme en parachute.';
+   Total:=20; Need:=17; TimeLeft:=200; Rate:=38;
+   SpawnY:=224; ExitY:=260;
+   TerrainRect(0,260,189,296,True,False);
+   TerrainRect(260,260,355,296,True,False);
+   TerrainRect(426,260,639,296,True,False);
+   AddLava(190,278,259,383); AddLava(356,278,425,383);
+   Stock[4]:=4; Stock[1]:=0; Stock[0]:=6;
+  End;
+  8:Begin
+   LevelName:='08 - Au fond du volcan';
+   Hint:='Parachutes, palier intermediaire, puis echelle vers la sortie.';
+   Total:=24; Need:=20; TimeLeft:=220;
+   SpawnX:=60; SpawnY:=64; ExitX:=602; ExitY:=126;
+   TerrainRect(20,100,190,128,True,False);
+   TerrainRect(20,214,380,240,True,False);
+   TerrainRect(365,326,639,363,True,False);
+   TerrainRect(465,126,639,153,True,False);
+   TerrainRect(550,90,568,125,True,True);
+   AddLadder(480,126,326,1); AddLava(191,272,360,383);
+   Stock[1]:=24; Stock[0]:=24; Stock[4]:=2;
+  End;
+  9:Begin
+   LevelName:='09 - Le passage enseveli';
+   Hint:='Creusez sous l''enceinte, franchissez la lave, puis grimpez.';
+   Total:=24; Need:=20; TimeLeft:=240;
+   SpawnX:=70; SpawnY:=70; ExitX:=590; ExitY:=150;
+   TerrainRect(20,108,250,235,True,False);
+   TerrainRect(20,70,34,107,True,True);
+   TerrainRect(230,64,250,107,True,True);
+   TerrainRect(20,210,80,235,True,True);
+   TerrainRect(0,276,300,314,True,False);
+   TerrainRect(371,276,639,314,True,False);
+   TerrainRect(490,150,639,178,True,False);
+   AddLava(301,300,370,383); AddLadder(500,150,276,1);
+   Stock[0]:=2; Stock[1]:=24; Stock[6]:=3; Stock[4]:=3;
+  End;
+  10:Begin
+   LevelName:='10 - La traversee des Smilings';
+   Hint:='Deux ponts, une longue chute, de l''acier et une derniere echelle.';
+   Total:=28; Need:=24; TimeLeft:=300;
+   SpawnY:=58; ExitX:=610; ExitY:=146;
+   TerrainRect(20,96,155,122,True,False);
+   TerrainRect(226,96,335,122,True,False);
+   TerrainRect(300,246,460,274,True,False);
+   TerrainRect(400,210,416,245,True,True);
+   TerrainRect(438,146,510,172,True,False);
+   TerrainRect(581,146,639,172,True,False);
+   AddLava(156,118,225,383); AddLava(511,174,580,383);
+   AddLadder(448,146,246,1);
+   Stock[0]:=28; Stock[1]:=28; Stock[4]:=4;
+   Stock[2]:=2; Stock[3]:=4; Stock[5]:=2; Stock[7]:=2;
+  End;
  End;
  Released:=0; Saved:=0; Lost:=0; Selected:=5;
  ReleaseTick:=15; ClockTick:=0; Anim:=0; HoverPerson:=0;
@@ -292,11 +399,16 @@ Procedure StartFall(Var P: TPerson);
 Begin P.State:=Fall; P.Drop:=0; End;
 
 Procedure MoveWalker(Index: Integer);
-Var NX,Step: Integer; Found: Boolean;
+Var NX,Step,J: Integer; Found: Boolean;
 Begin
  With People[Index] Do Begin
   If Not Solid(X,Y+1) Then Begin StartFall(People[Index]); Exit; End;
   If StopperAhead(Index) Then Begin Dir:=-Dir; Exit; End;
+  For J:=1 To LadderCount Do
+   If (Abs(X-Ladders[J].X)<=3)
+    And (Abs(Y-(Ladders[J].BottomY-1))<=4) Then Begin
+    X:=Ladders[J].X; Steps:=J; State:=OnLadder; Exit;
+   End;
   NX:=X+Dir; Found:=False; Step:=0;
   While (Step<=6) And Not Found Do Begin
    If Not Solid(NX,Y-1-Step) And Not Solid(NX,Y-9-Step)
@@ -326,7 +438,7 @@ Begin
    Exit;
   End;
   If (Y>=WorldH-1) Or ((X>=WaterX1) And (X<=WaterX2)
-   And (Y>=WaterY)) Then Begin
+   And (Y>=WaterY)) Or InLava(X,Y) Then Begin
    RemovePerson(People[Index],False); Exit;
   End;
   If (Abs(X-ExitX)<12) And (Abs(Y-ExitY)<14) Then Begin
@@ -335,6 +447,18 @@ Begin
   NX:=X+Dir;
   Case State Of
    Walk:MoveWalker(Index);
+   OnLadder:Begin
+    If (Steps<1) Or (Steps>LadderCount) Then
+     StartFall(People[Index])
+    Else If Y>Ladders[Steps].TopY-1 Then Dec(Y)
+    Else Begin
+     Dir:=Ladders[Steps].OutDir;
+     NX:=X+Dir*10;
+     If Not Solid(NX,Y-8) And Not Solid(NX,Y-1) Then Begin
+      X:=NX; State:=Walk;
+     End;
+    End;
+   End;
    Fall,FloatDown:Begin
     If CanFloat And (Drop>18) Then State:=FloatDown;
     Down:=3; If State=FloatDown Then Down:=1;
@@ -390,7 +514,7 @@ Begin
      End Else If State=Mine Then Begin
       NX:=X+Dir*4; NY:=Y+3;
       Hit:=HasSteel(NX-7,Y-10,NX+7,NY+2);
-      Material:=Solid(NX,NY) Or Solid(NX,Y-4);
+      Material:=Solid(NX,NY+2) Or Solid(NX+Dir*7,NY);
       If Not Hit Then Begin
        TerrainRect(NX-7,Y-13,NX+7,NY+2,False,False);
        X:=NX; Y:=NY;
@@ -541,8 +665,9 @@ Begin
   SetColor(White); Line(X+Dir*4,Y-4,X+Dir*10,Y-12);
   Line(X+Dir*6,Y-13,X+Dir*12,Y-10);
  End;
- If Pose=Climb Then Begin
+ If (Pose=Climb) Or (Pose=OnLadder) Then Begin
   SetColor(Yellow); Line(X,Y-2,X+Dir*6,Y-11);
+  If Pose=OnLadder Then Line(X,Y,X-Dir*5,Y-4);
  End;
  If Pose=FloatDown Then Begin
   SetColor(White); Arc(X,Y-20,0,180,13);
@@ -637,6 +762,38 @@ Begin
  SmallButton(606,450,32,'!',NukeTicks>0);
 End;
 
+Procedure DrawLadders;
+Var J,Y: Integer;
+Begin
+ For J:=1 To LadderCount Do With Ladders[J] Do Begin
+  Rect(X-7,TopY,X-5,BottomY,Brown);
+  Rect(X+5,TopY,X+7,BottomY,Brown);
+  SetColor(LightGray); Y:=TopY+3;
+  While Y<BottomY Do Begin Line(X-5,Y,X+5,Y); Inc(Y,8); End;
+  TextAt(X-9,TopY-13,Yellow,'^^');
+ End;
+End;
+
+Procedure DrawLava;
+Var J,X,Y,Width: Integer;
+Begin
+ For J:=1 To LavaCount Do With Lava[J] Do Begin
+  Rect(X1,Y1,X2,Y2,Red); SetColor(LightRed);
+  For Y:=Y1+6 To Y2 Do If Y Mod 13=0 Then
+   Line(X1+1,Y,X2-1,Y);
+  Width:=X2-X1-8;
+  If Width>0 Then Begin
+   X:=X1+4+(Anim Div 2+J*17) Mod Width;
+   SetColor(Yellow); Circle(X,Y1+7,3);
+   Circle(X1+4+(Anim Div 3+J*31) Mod Width,Y1+23,2);
+  End;
+  For X:=X1 To X2 Do Begin
+   Y:=Y1-1; If (X+Anim) Mod 16<8 Then Dec(Y);
+   PutPixel(X,Y,Yellow);
+  End;
+ End;
+End;
+
 Procedure DrawScene;
 Var J,X,Y: Integer;
 Begin
@@ -660,6 +817,7 @@ Begin
   For J:=WaterX1 To WaterX2 Do
    If (J+Anim) Mod 20<10 Then PutPixel(J,WaterY-1,LightGreen);
  End;
+ DrawLava; DrawLadders;
  { Entrance trapdoor. }
  Rect(SpawnX-13,SpawnY-26,SpawnX+13,SpawnY-8,Brown);
  SetColor(LightGray);
@@ -698,9 +856,10 @@ Begin
  TextAt(62,186,Yellow,'4 Bloqueur   5 Constructeur   6 Tunnelier');
  TextAt(62,206,Yellow,'7 Mineur     8 Creuseur');
  TextAt(62,226,White,'Chute de plus de 62 pixels : danger sans parachute.');
- TextAt(62,246,White,'Acier gris : indestructible. Eau verte : danger.');
+ TextAt(62,246,White,'Acier gris : indestructible. Eau / lave : danger.');
  TextAt(62,266,White,'P pause, F vite, +/- debit, R rejouer, N evacuation.');
  TextAt(62,286,White,'Bloqueur : recliquer avec 4 pour reprendre la marche.');
+ TextAt(62,302,LightCyan,'Aide : fleches G/D pour choisir un niveau.');
  TextAt(62,316,LightGreen,'ENTREE ou clic : jouer. ECHAP : quitter le jeu.');
  ShowMouse;
 End;
@@ -715,7 +874,8 @@ Begin
  TextAt(92,174,Yellow,'Sauves : '+Num(Saved)+' sur '+Num(Total));
  TextAt(92,200,White,'Objectif : '+Num(Need)+' personnages.');
  If Won And (Level=LevelCount) Then
-  TextAt(92,232,LightGreen,'Bravo ! Les cinq niveaux sont termines.')
+  TextAt(92,232,LightGreen,'Bravo ! Les '+Num(LevelCount)
+   +' niveaux sont termines.')
  Else If Won Then
   TextAt(92,232,LightGreen,'ENTREE / N / clic : niveau suivant.');
  TextAt(92,262,White,'R : recommencer ce niveau.');
@@ -783,7 +943,17 @@ Var K: Char;
 Begin
  K:=ReadKey;
  If K=#0 Then Begin
-  K:=ReadKey; If Ord(K)=59 Then GameMode:=0; Exit;
+  K:=ReadKey;
+  If Ord(K)=59 Then GameMode:=0;
+  If GameMode=0 Then Begin
+   If (Ord(K)=75) And (Level>1) Then Begin
+    SetupLevel(Level-1); GameMode:=0;
+   End;
+   If (Ord(K)=77) And (Level<LevelCount) Then Begin
+    SetupLevel(Level+1); GameMode:=0;
+   End;
+  End;
+  Exit;
  End;
  If K=#27 Then Begin QuitGame:=True; Exit; End;
  If (K='r') Or (K='R') Then Begin SetupLevel(Level); Exit; End;
@@ -806,11 +976,65 @@ Begin
  If (K='n') Or (K='N') Then RequestNuke;
 End;
 
-Procedure RunGame;
+Procedure CommandLineHelp;
+Begin
+ WriteLn('SMILINGS - Les Smilings');
+ WriteLn('Jeu graphique de sauvetage en Turbo Pascal / Free Pascal.');
+ WriteLn;
+ WriteLn('Syntaxe : SMILINGS [/?] [/LEVEL:n]');
+ WriteLn;
+ WriteLn(' /?        Afficher cette aide sans lancer le mode graphique.');
+ WriteLn(' /LEVEL:n  Commencer au niveau n, de 1 a ',LevelCount,'.');
+ WriteLn('           Sans parametre, le jeu commence au niveau 1.');
+ WriteLn;
+ WriteLn('Exemples : SMILINGS /?');
+ WriteLn('           SMILINGS /LEVEL:7');
+ WriteLn;
+ WriteLn('Jeu : 1-8 puis clic pour attribuer une competence.');
+ WriteLn('P : pause, F : vitesse, R : rejouer, H : aide, Echap : quitter.');
+End;
+
+Function ParseCommandLine(Var StartLevel: Integer;
+ Var ShowHelp: Boolean): Boolean;
+Var J,K,Code: Integer; Arg,Value: String; LevelSeen: Boolean;
+Begin
+ StartLevel:=1; ShowHelp:=False; LevelSeen:=False;
+ ParseCommandLine:=False;
+ For J:=1 To ParamCount Do If ParamStr(J)='/?' Then Begin
+  ShowHelp:=True; ParseCommandLine:=True; Exit;
+ End;
+ For J:=1 To ParamCount Do Begin
+  Arg:=ParamStr(J);
+  For K:=1 To Length(Arg) Do Arg[K]:=UpCase(Arg[K]);
+  If Copy(Arg,1,7)<>'/LEVEL:' Then Begin
+   WriteLn('Parametre inconnu : ',ParamStr(J));
+   WriteLn('Utilisez SMILINGS /? pour obtenir de l''aide.'); Exit;
+  End;
+  If LevelSeen Then Begin
+   WriteLn('Le parametre /LEVEL:n ne doit etre indique qu''une fois.');
+   Exit;
+  End;
+  Value:=Copy(Arg,8,255);
+  Code:=0;
+  If Value='' Then Code:=1;
+  For K:=1 To Length(Value) Do
+   If Not (Value[K] In ['0'..'9']) Then Code:=1;
+  If Code=0 Then Val(Value,StartLevel,Code);
+  If (Code<>0) Or (StartLevel<1) Or (StartLevel>LevelCount) Then Begin
+   WriteLn('Niveau invalide : ',Value);
+   WriteLn('Le niveau doit etre un entier de 1 a ',LevelCount,'.');
+   Exit;
+  End;
+  LevelSeen:=True;
+ End;
+ ParseCommandLine:=True;
+End;
+
+Procedure RunGame(StartLevel: Integer);
 Var MX,MY,MB,T: LongInt; J,Steps,OldMode,DrawnMode: Integer;
 Begin
  InitializeGraphics; MouseOK:=MouseDriverFound; ShowMouse;
- SetupLevel(1); GameMode:=0; QuitGame:=False;
+ SetupLevel(StartLevel); GameMode:=0; QuitGame:=False;
  DrawnMode:=-1;
  Repeat
   T:=NowCS;
@@ -823,7 +1047,7 @@ Begin
    Steps:=1; If FastMode Then Steps:=3;
    For J:=1 To Steps Do If GameMode=1 Then Tick;
   End;
-  If (GameMode=1) Or (GameMode<>DrawnMode) Then Begin
+  If (GameMode=1) Or (GameMode<>DrawnMode) Or SceneDirty Then Begin
    If GameMode<>DrawnMode Then SceneDirty:=True;
    Case GameMode Of
     0:DrawHelp; 1:DrawScene; 2:DrawEnd;
@@ -838,6 +1062,9 @@ Begin
  HideMouse; CloseGraph;
 End;
 
+Var StartLevel: Integer; ShowHelp: Boolean;
 Begin
- RunGame;
+ If ParamCount>0 Then Begin Assign(Output,''); Rewrite(Output); End;
+ If Not ParseCommandLine(StartLevel,ShowHelp) Then Halt(1);
+ If ShowHelp Then CommandLineHelp Else RunGame(StartLevel);
 End.
